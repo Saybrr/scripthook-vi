@@ -79,7 +79,8 @@ target_link_libraries(shvi_overlay PUBLIC shvi_core_lib minhook imgui d3d12 dxgi
 
 # ---------------------------------------------------------------- game profiles (static lib)
 add_library(shvi_profiles STATIC
-  src/games/gta6/gta6_profile.cpp)
+  src/games/gta6/gta6_profile.cpp
+  src/games/gta6/vi_native_trace.cpp)
 target_link_libraries(shvi_profiles PUBLIC shvi_core_lib minhook)
 
 # ---------------------------------------------------------------- core DLL
@@ -112,6 +113,8 @@ shvi_add_mod(hello_engine SOURCES samples/hello_engine/hello_engine.c NO_INSTALL
 shvi_add_mod(menu_demo SOURCES samples/menu_demo/menu_demo.cpp NO_INSTALL)
 # The trainer: mod-menu logic on the generated NativeDB wrappers (sdk/include/shvi/natives_full.hpp).
 shvi_add_mod(trainer SOURCES samples/trainer/trainer_main.cpp NO_INSTALL)
+# The phone logger (docs/PHONE_LOGGER.md): logs phone state, scripts and probes; pairs with shvi\native_trace.txt.
+shvi_add_mod(phone_logger SOURCES samples/phone_logger/phone_logger.cpp NO_INSTALL)
 
 # ---------------------------------------------------------------- portable engine (sim, PS5 runtime)
 include(cmake/engine.cmake)
@@ -142,7 +145,9 @@ endif()
 #   dist/game/dinput8.dll, dist/game/shvi/shvi_core.dll, dist/game/shvi/plugins/hello_engine.asi
 install(TARGETS shvi_proxy_dinput8 RUNTIME DESTINATION game)
 install(TARGETS shvi_core RUNTIME DESTINATION game/shvi)
-install(TARGETS hello_engine menu_demo trainer RUNTIME DESTINATION game/shvi/plugins)
+install(TARGETS hello_engine menu_demo trainer phone_logger RUNTIME DESTINATION game/shvi/plugins)
+# The phone logger's tracer config (copy it to <game>\shvi\native_trace.txt to turn the tracer on).
+install(FILES samples/phone_logger/native_trace.txt DESTINATION game/shvi/phone_logger)
 install(TARGETS shvi_pick_proxy shvi_scan RUNTIME DESTINATION tools)
 install(FILES sdk/include/shvi/shvi.h sdk/include/shvi/shvi.hpp sdk/include/shvi/ui.hpp
               sdk/include/shvi/vi_ui.hpp sdk/include/shvi/natives_vi.hpp DESTINATION sdk/include/shvi)

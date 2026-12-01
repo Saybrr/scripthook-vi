@@ -418,6 +418,7 @@ exe (IDA databases, query scripts) stays outside the repository.
 | [platforms/ps5/README.md](platforms/ps5/README.md) | The PS5 platform: runtime, loader payload, status; design notes in [docs/ps5/](docs/ps5/) |
 | [docs/NATIVEDB.md](docs/NATIVEDB.md) | The NativeDB: files, hashes, naming method and confidence levels |
 | [docs/TRAINER.md](docs/TRAINER.md) | The sample trainer: features, gating, what was confirmed in game |
+| [docs/PHONE_LOGGER.md](docs/PHONE_LOGGER.md) | The phone logger: native call tracer, phone_logger plugin and decoder; how to record a session and read the logs |
 | [hosts/victory/](hosts/victory/) | The host patch for VIctory-based layers |
 
 ## Layout

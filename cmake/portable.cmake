@@ -6,6 +6,7 @@ enable_testing()
 shvi_add_mod(hello_engine SOURCES samples/hello_engine/hello_engine.c)
 shvi_add_mod(menu_demo SOURCES samples/menu_demo/menu_demo.cpp)
 shvi_add_mod(trainer SOURCES samples/trainer/trainer_main.cpp)
+shvi_add_mod(phone_logger SOURCES samples/phone_logger/phone_logger.cpp)
 
 if(SHVI_PLATFORM STREQUAL "ps5")
   shvi_add_ps5_loader()
@@ -18,6 +19,9 @@ add_test(NAME sim_hello_engine_hash COMMAND shvi_sim $<TARGET_FILE:hello_engine>
          --expect "SDK = 0x" --expect "hello_engine: running on GTA VI (simulated)")
 add_test(NAME sim_trainer_menu COMMAND shvi_sim $<TARGET_FILE:trainer> --frames 240 --bind-all --draw
          --key 30:F4 --key 60:Down --expect "trainer: started")
+add_test(NAME sim_phone_logger COMMAND shvi_sim $<TARGET_FILE:phone_logger> --frames 200 --bind-all
+         --key 50:0x74 --key 80:0x76 --key 100:0x77 --expect "phone_logger: started" --expect "MARK 1"
+         --expect "probe: calling" --expect "photo test: BEGIN_TAKE_HIGH_QUALITY_PHOTO")
 add_test(NAME sim_guard_latch COMMAND shvi_sim $<TARGET_FILE:menu_demo> --frames 120 --block-at 60
          --expect "online guard latched")
 

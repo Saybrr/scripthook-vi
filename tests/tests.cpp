@@ -21,6 +21,7 @@
 #include "games/gta6/vi_ecs.h"
 #include "games/gta6/vi_thread_context.h"
 #include "games/gta6/vi_ui_adapters.h"
+#include "games/gta6/vi_native_trace.h"
 #include "core/json.h"
 #include "core/native_table.h"
 #include "core/trampoline.h"
@@ -1975,6 +1976,92 @@ TEST(experimental_vehicle_task_keeps_generic_token_distinct_from_base_class) {
     CHECK(ve::ValidTaskType(0xAFAu, 0x8000002Fu, 0x8000002Eu));
     CHECK(!ve::ValidTaskType(0xAFAu, 0x8000002Eu, 0x8000002Fu));
     CHECK(!ve::ValidTaskType(0xAFBu, 0x8000002Fu, 0x8000002Eu));
+}
+
+// --- native call tracer (phone logger): pure parts of games/gta6/vi_native_trace.h ---
+TEST(native_trace_config_parses_directives_and_reports_errors) {
+    namespace tr = shvi::gta6::trace;
+    auto c = tr::ParseConfig(
+        "# comment\n"
+        "range 0x044BB000 0x044CF000   # UI block\n"
+        "rva 0x44CB300\n"
+        "IS_PED_RUNNING_MOBILE_PHONE_TASK\n"
+        "_DATABINDING_*\n"
+        "exclude BLIP_*\n"
+        "exclude _CLOSE_ALL_UIAPPS\n"
+        "max_lines 50\nsummary_seconds 0\nptr_bytes 999\nfile_writes off\n"
+        "range 0x10 0x5\n"
+        "*\n"
+        "bogus directive here\n");
+    CHECK(c.ranges.size() == 1 && c.ranges[0].first == 0x044BB000u && c.ranges[0].second == 0x044CF000u);
+    CHECK(c.rvas.size() == 1 && c.rvas[0] == 0x44CB300u);
+    CHECK(c.names.size() == 1 && c.names[0] == "IS_PED_RUNNING_MOBILE_PHONE_TASK");
+    CHECK(c.prefixes.size() == 1 && c.prefixes[0] == "_DATABINDING_");
+    CHECK(c.excludePrefixes.size() == 1 && c.excludeNames.size() == 1);
+    CHECK(c.maxLines == 50 && c.summarySeconds == 0 && c.ptrBytes == 128 && !c.fileWrites);
+    CHECK(c.errors.size() == 3);  // the backwards range, the bare '*', the unknown directive
+}
+TEST(native_trace_selection_applies_excludes_last) {
+    namespace tr = shvi::gta6::trace;
+    auto c = tr::ParseConfig("range 0x1000 0x2000\n_DATABINDING_*\nPLAYER_PED_ID\nexclude BLIP_*\nexclude _CLOSE_ALL_UIAPPS\n");
+    CHECK(tr::Selected(c, "_0xB256518B77DAB261", 0x1100));
+    CHECK(!tr::Selected(c, "BLIP_ADD_FOR_COORDS", 0x1100));
+    CHECK(!tr::Selected(c, "_CLOSE_ALL_UIAPPS", 0x1200));
+    CHECK(tr::Selected(c, "_DATABINDING_ADD_DATA_INT_BY_HASH", 0x9000));
+    CHECK(tr::Selected(c, "PLAYER_PED_ID", 0x9000));
+    CHECK(!tr::Selected(c, "PLAYER_ID", 0x2000));  // hi is exclusive
+}
+TEST(native_trace_formats_cells_text_and_out_params) {
+    namespace tr = shvi::gta6::trace;
+    CHECK(tr::FormatCell(0x4AA67983ull, {}, {}) == "0x4aa67983");  // a hash, no float noise (huge float)
+    CHECK(tr::FormatCell(0x3F800000ull, {}, {}) == "0x3f800000(f1)");
+    CHECK(tr::FormatCell(5, {}, {}) == "0x5");
+    const char path[] = "phone.apps.camera\0garbage";
+    std::vector<std::uint8_t> mem(path, path + sizeof(path) - 1);
+    std::string s = tr::FormatCell(0x7FF612340000ull, mem, mem);
+    CHECK(s.find("{\"phone.apps.camera\"}") != std::string::npos);
+    CHECK(s.find("->") == std::string::npos);  // unchanged memory: no after part
+    std::vector<std::uint8_t> before(16, 0), after(16, 0);
+    after[0] = 1;
+    CHECK(tr::FormatCell(0x7FF612340000ull, before, after).find("->{01") != std::string::npos);
+    const std::uint8_t wide[] = {'a', 0, 'p', 0, 'p', 0, 0, 0};
+    CHECK(tr::TextAt(wide, sizeof(wide)) == "u16:app");
+    const std::uint8_t binary[] = {1, 2, 3, 4, 5, 6, 7, 8};
+    CHECK(tr::TextAt(binary, sizeof(binary)).empty());
+    CHECK(tr::Escape("a\tb\"c") == "a\\tb\\\"c");
+    CHECK(!tr::LooksLikePointer(0x4AA67983ull - 0x4AA60000ull));
+    CHECK(tr::LooksLikePointer(0x0000020012345671ull));
+    CHECK(!tr::LooksLikePointer(0xFFFF800000000000ull));
+}
+TEST(native_trace_dedupe_logs_each_shape_once_within_budget) {
+    namespace tr = shvi::gta6::trace;
+    tr::Dedupe d(2);
+    CHECK(d.ShouldLog(1));
+    CHECK(!d.ShouldLog(1));
+    CHECK(d.ShouldLog(2));
+    CHECK(!d.ShouldLog(3));  // budget used
+    CHECK(d.Calls() == 4 && d.Distinct() == 2 && d.Suppressed() == 1 && d.Full());
+    tr::Fingerprint a, b;
+    a.Add(std::uint32_t{1});
+    b.Add(std::uint32_t{2});
+    CHECK(a.h != b.h);
+}
+static std::uint32_t g_stubIndex = 0;
+static void* g_stubCtx = nullptr;
+static void StubProbe(rage::ViNativeContext* c, std::uint32_t i) {
+    g_stubCtx = c;
+    g_stubIndex = i;
+}
+TEST(native_trace_stub_passes_context_and_index) {
+    auto* mem = static_cast<std::uint8_t*>(VirtualAlloc(nullptr, 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+    CHECK(mem != nullptr);
+    if (!mem) return;
+    shvi::gta6::trace::WriteStub(mem, 42, reinterpret_cast<std::uint64_t>(&StubProbe));
+    FlushInstructionCache(GetCurrentProcess(), mem, 64);
+    rage::ViNativeContext ctx{};
+    reinterpret_cast<rage::ViNativeHandler>(mem)(&ctx);  // what the VM does: handler(&ctx)
+    CHECK(g_stubCtx == &ctx && g_stubIndex == 42);
+    VirtualFree(mem, 0, MEM_RELEASE);
 }
 
 int main() {
