@@ -10,6 +10,10 @@ add_test(NAME sim_hello_engine_hash COMMAND shvi_sim $<TARGET_FILE:hello_engine>
 # The trainer's menu, driven by keys, drawn as text by the sim (UI_DRAW_TEXT).
 add_test(NAME sim_trainer_menu COMMAND shvi_sim $<TARGET_FILE:trainer> --frames 240 --bind-all --draw
          --key 30:F4 --key 60:Down --expect "trainer: started")
+# The phone logger: starts, takes marks and runs its probes (natives answer zeros in the sim).
+add_test(NAME sim_phone_logger COMMAND shvi_sim $<TARGET_FILE:phone_logger> --frames 200 --bind-all
+         --key 50:0x74 --key 80:0x76 --key 100:0x77 --expect "phone_logger: started" --expect "MARK 1"
+         --expect "probe: calling" --expect "photo test: BEGIN_TAKE_HIGH_QUALITY_PHOTO")
 # Online guard: latching stops every script; the run must still end cleanly.
 add_test(NAME sim_guard_latch COMMAND shvi_sim $<TARGET_FILE:menu_demo> --frames 120 --block-at 60
          --expect "online guard latched")

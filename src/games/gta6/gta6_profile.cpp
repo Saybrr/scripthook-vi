@@ -47,6 +47,7 @@
 #include "games/gta6/vi_vehicle_experiment.h"
 #include "games/gta6/vi_thread_context.h"
 #include "games/gta6/vi_ui_adapters.h"
+#include "games/gta6/vi_native_trace_win.h"
 #include "core/native_table.h"
 
 #include <unordered_map>
@@ -676,6 +677,7 @@ bool FirstSighting(std::uintptr_t t) {
 void TickAfterScriptCall();  // below, with the tick state
 void TickAfterScriptCall();
 thread_local void* t_tickThread = nullptr;
+thread_local bool t_inPluginTick = false;  // the native tracer tags calls made while plugins run
 
 // script_call's function reference: code offset, then the program (0x143DE1F10 reads [fn] and [fn+8]).
 struct ScriptFnRef {
@@ -1013,6 +1015,17 @@ std::uintptr_t EngineTlsBlock() {
     return arr ? arr[0] : 0;
 }
 
+// The script thread the VM is running on this OS thread (TLS +0x1478), or 0. For the native tracer.
+std::uintptr_t SehCurrentScriptThread() {
+    __try {
+        std::uintptr_t tls = EngineTlsBlock();
+        return tls ? *reinterpret_cast<const std::uintptr_t*>(tls + g_vi.threadEngine.tlsThreadOffset) : 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 0;
+    }
+}
+bool InPluginTick() { return t_inPluginTick; }
+
 // T2.8: UI_DISABLE_MENU_CONTROLS, once DISABLE_CONTROL_ACTION is bound from the native table.
 rage::ViNativeHandler g_disableControlAction = nullptr;
 void UiDisableMenuControls() { gta6::DisableControls(g_disableControlAction); }
@@ -1045,7 +1058,9 @@ void TickAfterScriptCall() {
         lastCalls = c;
     }
     gta6::ScopedScriptThread ctx(g_vi.threadMode, g_vi.threadEngine);
+    t_inPluginTick = true;
     g_vi.tick();
+    t_inPluginTick = false;
 }
 
 // No C++ objects in here: __try can't coexist with unwinding in one frame.
@@ -1419,6 +1434,7 @@ private:
         std::string err;
         if (!LoadNativeTableFile(path, &t, &err)) {
             SHVI_LOG("gta6: no native table for build %u (%s)", build_, err.c_str());
+            InstallNativeTrace(host, exe, nullptr);
             logUi();
             return;
         }
@@ -1434,7 +1450,24 @@ private:
             g_disableControlAction = reinterpret_cast<rage::ViNativeHandler>(dca.fn);
             engine_.Bind<void()>(EngineHash("UI_DISABLE_MENU_CONTROLS"), &UiDisableMenuControls);
         }
+        InstallNativeTrace(host, exe, &t);
         logUi();
+    }
+
+    // Phone logger (docs/PHONE_LOGGER.md): detours the natives shvi\native_trace.txt names and logs
+    // every distinct call to shvi\native_trace.log. Off without that file.
+    void InstallNativeTrace(const HostInfo& host, const pe::Module& exe, const NativeTable* table) {
+        gta6::trace::InstallContext c;
+        c.shviDir = host.exeDir + L"\\shvi\\";
+        c.table = table;
+        c.build = build_;
+        c.imageBase = exe.image.begin;
+        c.imageSize = exe.image.size;
+        c.readHandlerId = &SehHandlerId;
+        c.currentThread = &SehCurrentScriptThread;
+        c.inPlugin = &InPluginTick;
+        std::string line = gta6::trace::Install(c);
+        SHVI_LOG("gta6: %s", line.c_str());
     }
 
     // T2.7: one switch, read once. Unknown or missing file = none.

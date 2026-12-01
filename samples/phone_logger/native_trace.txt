@@ -1,0 +1,58 @@
+# ScriptHook VI native call tracer: the phone logger's default selection (build 1794606036).
+# Copy this file to <game>\shvi\native_trace.txt to turn the tracer on; delete it to turn it off.
+# It needs the full native table: nativedb\db\1794606036\native_table_full.json installed as
+# <game>\shvi\natives\1794606036.json. The log is <game>\shvi\native_trace.log.
+# Directives are documented in src/games/gta6/vi_native_trace.h and docs/PHONE_LOGGER.md.
+
+# The UI block: UIAPPS, UIEVENTS, DATABINDING and the 4 unnamed natives the snapmatic code calls
+# (_0xB256518B77DAB261, _0xDBAB40D05DCF1C47, _0x7DA0B9A687078D28, _0x0AEFBBF666EBA88C at 0x44CB300-0x44CB470).
+range 0x044BB000 0x044CF000
+# Blips and the minimap sit in the same block, are called every frame and have nothing to do with the phone.
+exclude BLIP_*
+exclude _BLIP_*
+exclude _ADD_PROP_TO_MINIMAP
+
+# Photos (GRAPHICS). The rest of their block is entity natives called thousands of times a frame, so only
+# these are named.
+BEGIN_TAKE_HIGH_QUALITY_PHOTO
+GET_STATUS_OF_TAKE_HIGH_QUALITY_PHOTO
+SAVE_HIGH_QUALITY_PHOTO
+GET_STATUS_OF_SAVE_HIGH_QUALITY_PHOTO
+FREE_MEMORY_FOR_HIGH_QUALITY_PHOTO
+QUEUE_OPERATION_TO_CREATE_SORTED_LIST_OF_PHOTOS
+GET_STATUS_OF_SORTED_LIST_OPERATION
+_GET_CURRENT_NUMBER_OF_LOCAL_PHOTOS
+BEGIN_CREATE_MISSION_CREATOR_PHOTO_PREVIEW
+
+# The phone task, controls and phone-position candidates.
+IS_PED_RUNNING_MOBILE_PHONE_TASK
+IS_CONTROL_JUST_PRESSED
+IS_CONTROL_JUST_RELEASED
+DISABLE_CONTROL_ACTION
+_0x2E5604C482904422
+_0x4FB74118B6329EAD
+
+# Natives the game's scripts call next to phone literals (script_hashes.tsv "natives" column for
+# phone, cellphone, snapmatic, gallery, input_phone, input_viewfinder_take_photo, phone_app_*).
+VI_GET_SCRIPT_PROP_BY_NAME
+VI_GET_SCRIPT_PERSCHAR_BY_NAME
+_UI_PROMPT_SET_URGENT_PULSING_ENABLED
+_0x095E71ED26659C90
+_0x1EA21DD31BB8EA95
+_0x7F60561B4C0BEB25
+_0xA1607A446D5B2865
+_0xB89B3E498232E254
+_0xC98DB4FF5D1D01DF
+_0xDF6B189FEBC2F881
+_0xE046A2B252AF148F
+_0xE77C20FCE7C8AA9F
+
+# Texture and movie natives the phone screens may use.
+REQUEST_STREAMED_TEXTURE_DICT
+DRAW_BINK_MOVIE
+
+# Limits.
+max_lines 400
+summary_seconds 10
+ptr_bytes 48
+file_writes on
